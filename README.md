@@ -96,6 +96,7 @@ Questions 1–5 are shown in the demo video. Results vary slightly between runs,
 ## Credits
 
 Built with n8n, Google Gemini and Supabase pgvector. The workflow was built with the help of Claude and n8n's AI agent. 
+Slides: Arch 631 student presentation (Scribd) and "Advanced Construction Methods and Techniques" by Pratik Bisht. Audio: generated with ElevenLabs.
 
 ## Licence
 
