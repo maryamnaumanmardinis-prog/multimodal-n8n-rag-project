@@ -47,7 +47,7 @@ Page numbers are the original document's. Times are seconds in the original reco
 
 ## Setup
 
-1. **Supabase:** create a project and run `supabase/schema.sql` in the SQL Editor.
+1. **Supabase:** create a project and run `supabase/schema.sql` in the SQL Editor. ![Database schema](supabase/schema_diagram.png)
 2. **Gemini:** create an API key in Google AI Studio.
 3. **Drive:** upload the dataset files to one folder.
 4. **n8n:** import `n8n/mbs_multimodal_rag.json` and create credentials:
