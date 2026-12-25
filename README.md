@@ -93,6 +93,10 @@ Questions 1–5 are shown in the demo video. Results vary slightly between runs,
 - Answers can occasionally misread dense diagrams. Check the cited page.
 - The `summary` column is intentionally unused.
 
+## Further reading
+
+- [Multimodal Embeddings and RAG: A Practical Guide (Weaviate)](https://weaviate.io/blog/multimodal-guide): background on shared embedding spaces and multimodal RAG design.
+
 ## Credits
 
 Built with n8n, Google Gemini and Supabase pgvector. The workflow was built with the help of Claude and n8n's AI agent. 
