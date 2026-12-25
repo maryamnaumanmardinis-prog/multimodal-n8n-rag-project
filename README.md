@@ -2,7 +2,7 @@
 
 Ask questions about architectural PDFs, video clips and audio, all searched at once, and get answers with the exact page or timestamp.
 
-**Demo video:** [add link]
+**Demo video:** [add link](https://youtu.be/7e3avvCdvlU)
 
 ## What makes it multimodal
 
