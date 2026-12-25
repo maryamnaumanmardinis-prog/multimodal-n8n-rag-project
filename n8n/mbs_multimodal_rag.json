@@ -1,1 +1,1176 @@
-
+{
+  "name": "Marina Bay Sands Multimodal RAG",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "0b385d73-80fc-45f0-ae3f-06020743ddf9",
+      "name": "Start Ingestion",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -16,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "returnAll": true,
+        "filter": {
+          "folderId": {
+            "__rl": true,
+            "value": "16WxzgR8xN85D-ECVzBS0GcOpL-RgiOsK",
+            "mode": "list",
+            "cachedResultName": "MBS_dataset",
+            "cachedResultUrl": "https://drive.google.com/drive/folders/16WxzgR8xN85D-ECVzBS0GcOpL-RgiOsK"
+          }
+        },
+        "options": {
+          "fields": [
+            "id",
+            "name",
+            "mimeType",
+            "webViewLink"
+          ]
+        }
+      },
+      "id": "6e3fa074-fa03-4d08-90a3-85bf4b4edbf1",
+      "name": "List Drive Files",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        272,
+        336
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "8tFxaGNAgVKefEhj",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = [];\nfor (let r = 0; r < 100000; r++) {\n  let items;\n  try { items = $('Record Result').all(0, r); } catch (e) { break; }\n  if (!items || items.length === 0) break;\n  for (const it of items) rows.push(it.json);\n}\nconst counts = { pdf: 0, audio: 0, video: 0, image: 0, text: 0 };\nconst skipped = [];\nconst failed = [];\nlet ingested = 0;\nfor (const r of rows) {\n  if (r.status === 'ingested') { ingested++; counts[r.modality] = (counts[r.modality] || 0) + 1; }\n  else if (r.status === 'skipped') skipped.push({ file_name: r.file_name, reason: r.error });\n  else failed.push({ file_name: r.file_name, error: r.error });\n}\nreturn [{ json: { total_files: $('List Drive Files').all().length, processed: rows.length, ingested: ingested, ingested_per_modality: counts, skipped_count: skipped.length, failed_count: failed.length, skipped: skipped, failed: failed } }];"
+      },
+      "id": "57ddaae5-3af2-4790-a8a1-3dc2f3b1968a",
+      "name": "Ingestion Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const f = $json;\nconst name = f.name || '';\nconst mime = f.mimeType || '';\nlet modality = null;\nif (mime === 'application/pdf') modality = 'pdf';\nelse if (mime.indexOf('audio/') === 0) modality = 'audio';\nelse if (mime.indexOf('video/') === 0) modality = 'video';\nelse if (mime.indexOf('image/') === 0) modality = 'image';\nconst out = { skip: false, skip_reason: null, drive_file_id: f.id, file_name: name, modality: modality, mime_type: mime, page_start: null, page_end: null, time_start_sec: null, time_end_sec: null, chunk_key: f.id, summary: null };\nconst pm = name.match(/_p([0-9]+)-([0-9]+)[.]pdf$/i);\nconst tm = name.match(/_t([0-9]+)-([0-9]+)[.](mp3|mp4)$/i);\nif (modality === 'pdf' && pm) { out.page_start = parseInt(pm[1], 10); out.page_end = parseInt(pm[2], 10); }\nelse if ((modality === 'audio' || modality === 'video') && tm) { out.time_start_sec = parseInt(tm[1], 10); out.time_end_sec = parseInt(tm[2], 10); }\nelse { out.skip = true; out.skip_reason = 'File name or mime type does not match the expected pattern'; }\nout.metadata = { source_document: name.replace(/_[pt][0-9]+-[0-9]+[.](pdf|mp3|mp4)$/i, ''), drive_web_view_link: f.webViewLink || null, ingested_at: new Date().toISOString() };\nreturn { json: out };"
+      },
+      "id": "8bc3a494-5770-46ff-a01a-3e615c67f9b7",
+      "name": "Parse File Name",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.skip }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "89577c29-62e5-4155-b84e-2ba2fd7dad8e",
+      "name": "Name Matches Pattern?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        944,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.drive_file_id }}"
+        },
+        "options": {
+          "binaryPropertyName": "data"
+        }
+      },
+      "id": "b83ebc79-be3c-464b-84b1-231c5206be73",
+      "name": "Download File",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1168,
+        256
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "8tFxaGNAgVKefEhj",
+          "name": "Google Drive account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "try {\n  const buf = await this.helpers.getBinaryDataBuffer($itemIndex, 'data');\n  return { json: { __failed: false, data_b64: buf.toString('base64') } };\n} catch (e) {\n  return { json: { __failed: true, error: 'Download failed: ' + (e && e.message ? e.message : JSON.stringify($json.error || $json)) } };\n}"
+      },
+      "id": "53ef8df0-116e-4bde-86bb-381690cef0a4",
+      "name": "Convert To Base64",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1392,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.__failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4fd6dd58-dd32-4160-83f5-0ae07cf1d3f4",
+      "name": "Download OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1616,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": []
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: { parts: [ { inline_data: { mime_type: $('Parse File Name').item.json.mime_type, data: $json.data_b64 } } ] }, output_dimensionality: 1536 }) }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "id": "d32dee5a-2321-497c-81cd-e132e7616d1c",
+      "name": "Embed File (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1840,
+        192
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "Rd3B4nCvykxuqtZG",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const v = $json.embedding && $json.embedding.values;\nif (!v || v.length !== 1536) {\n  return { json: { __failed: true, error: 'Embedding failed: ' + JSON.stringify($json.error || $json).slice(0, 500) } };\n}\nlet sum = 0;\nfor (let i = 0; i < v.length; i++) sum += v[i] * v[i];\nconst norm = Math.sqrt(sum);\nif (!norm) return { json: { __failed: true, error: 'Zero-length embedding vector' } };\nconst vec = v.map(x => x / norm);\nconst p = $('Parse File Name').item.json;\nconst row = { chunk_key: p.chunk_key, drive_file_id: p.drive_file_id, file_name: p.file_name, modality: p.modality, mime_type: p.mime_type, page_start: p.page_start, page_end: p.page_end, time_start_sec: p.time_start_sec, time_end_sec: p.time_end_sec, summary: null, metadata: p.metadata, embedding: '[' + vec.join(',') + ']' };\nreturn { json: { __failed: false, row: row } };"
+      },
+      "id": "1a96df1f-523f-4adc-b8e4-f8037d599e19",
+      "name": "L2 Normalize Vector",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2064,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.__failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              },
+              "id": "d9f5bd1b-99ff-40c9-8ed5-0325d9a0b848"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0e71da21-38ec-4fc2-9f9c-37b42761e3c0",
+      "name": "Embedding OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2288,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/documents_multimodal",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "on_conflict",
+              "value": "chunk_key"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates,return=minimal"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.row) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "1fbd2a3c-e4ed-4fc3-8543-a2897d250b3e",
+      "name": "Upsert To Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2512,
+        112
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QYtDZUy4AmvQgEx4",
+          "name": "Supabase secret key"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const p = $('Parse File Name').item.json;\nlet status = 'ingested';\nlet error = null;\nif (p.skip) { status = 'skipped'; error = p.skip_reason; }\nelse if ($json.__failed || $json.error) {\n  status = 'failed';\n  error = $json.error ? (typeof $json.error === 'string' ? $json.error : JSON.stringify($json.error).slice(0, 500)) : 'Unknown error';\n}\nif (status !== 'ingested') console.log('[' + status + '] ' + p.file_name + ': ' + error);\nreturn { json: { file_name: p.file_name, drive_file_id: p.drive_file_id, modality: p.modality, status: status, error: error } };"
+      },
+      "id": "21382b0a-404e-470f-ac33-5fe101e83621",
+      "name": "Record Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2736,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 1.5
+      },
+      "id": "0838fea0-915b-4c1d-bb7c-382b26bc81c3",
+      "name": "Throttle 1.5s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.3,
+      "position": [
+        2960,
+        480
+      ],
+      "webhookId": "d9d457da-5f8d-4d8e-aeeb-75e32f87ff3f"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "32737064-68f0-495b-b201-4f19e64a186f",
+      "name": "Loop Over Files",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        496,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "responseMode": "lastNode"
+        }
+      },
+      "id": "cdaa2b74-f1e7-4f0f-814d-16cd2d280a55",
+      "name": "Chat Trigger",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -16,
+        1056
+      ],
+      "webhookId": "f9e0ec2e-3058-4672-8b83-e6ea660ed060"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "You are an expert on the Marina Bay Sands Hotel's advanced construction methods. ALWAYS call search_mbs_knowledge before answering. Relay its answer and citations faithfully and add no facts of your own. If it finds nothing, say the sources do not cover the question. If the message is a greeting or is not a question about Marina Bay Sands, reply briefly without calling search_mbs_knowledge.",
+          "maxIterations": 3
+        }
+      },
+      "id": "3eb619f5-b66b-4ddc-b7e8-bc1fa4f88cd9",
+      "name": "MBS Knowledge Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        336,
+        1056
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "temperature": 0
+        }
+      },
+      "id": "aa08ff65-54e5-48b9-9ec4-8225b14706fc",
+      "name": "Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        272,
+        1280
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "Rd3B4nCvykxuqtZG",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "d772c5f9-a5b0-40ac-b3d2-553325c41477",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        400,
+        1280
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Searches the Marina Bay Sands construction knowledge base (PDF pages, audio and video clips) for the user question. Returns a grounded answer with citations (file name, page or time range, Drive link). Pass the user's question word for word. Do not rephrase.",
+        "workflowId": {
+          "__rl": true,
+          "value": "hkDlVKXoKLgpXWZk",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/hkDlVKXoKLgpXWZk",
+          "cachedResultName": "Marina Bay Sands Multimodal RAG"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "question": "={{ $json.chatInput }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "question",
+              "displayName": "question",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "2462876f-6823-4927-8ca4-ec04727fdedf",
+      "name": "search_mbs_knowledge",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        528,
+        1280
+      ]
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "question"
+            }
+          ]
+        }
+      },
+      "id": "7b35eebb-7460-4f20-9cba-5dd860a68495",
+      "name": "Tool Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        880,
+        1168
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: { parts: [ { text: 'task: question answering | query: ' + $json.question } ] }, output_dimensionality: 1536 }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "16291f1b-84fd-4ead-953a-30ccba91f31a",
+      "name": "Embed Question (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1152,
+        1168
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "Rd3B4nCvykxuqtZG",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const v = $json.embedding && $json.embedding.values;\nif (!v || v.length !== 1536) throw new Error('Question embedding failed');\nlet sum = 0;\nfor (let i = 0; i < v.length; i++) sum += v[i] * v[i];\nconst norm = Math.sqrt(sum);\nconst vec = v.map(x => x / norm);\nreturn { json: { question: $('Tool Input').item.json.question, rpc_body: { query_embedding: vec, match_count: 5 } } };"
+      },
+      "id": "6757ba49-5faa-4453-aaf5-a72f95163267",
+      "name": "L2 Normalize Query",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1376,
+        1168
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_PROJECT_REF.co/rest/v1/rpc/match_documents_multimodal",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('L2 Normalize Query').item.json.rpc_body) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "568932c4-6ac0-428e-bb6c-78de86681078",
+      "name": "Match Documents (Supabase RPC)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1600,
+        1168
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QYtDZUy4AmvQgEx4",
+          "name": "Supabase secret key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const question = $('Tool Input').first().json.question;\nconst rows = $input.all().map(i => i.json).filter(r => r && r.drive_file_id && typeof r.similarity === 'number' && r.similarity >= 0.5);\nrows.sort((a, b) => b.similarity - a.similarity);\nif (rows.length === 0) return [{ json: { none: true, question: question } }];\nreturn rows.map(r => ({ json: Object.assign({ none: false, question: question }, r) }));"
+      },
+      "id": "400fe269-f02e-46ee-b690-2815c09b415e",
+      "name": "Filter Matches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1824,
+        1168
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.none }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "id": "79c02d0c-ae94-4028-8c79-b508f637ec2d"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7783d35c-1157-4d49-9726-f8947440adf7",
+      "name": "No Relevant Sources?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2048,
+        1168
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { answer: 'No relevant sources found.', cited_files: [] } }];"
+      },
+      "id": "4c54f326-a35a-4c9b-901c-784923854362",
+      "name": "No Sources Answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2720,
+        1072
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "if ($json.answer) return [{ json: $json }];\nconst c = $json.candidates && $json.candidates[0];\nconst parts = (c && c.content && c.content.parts) || [];\nconst text = parts.map(p => p.text || '').join('').trim();\nconst files = $('Build Gemini Request').first().json.files;\nreturn [{ json: { answer: text || 'Gemini returned no answer.', cited_files: files } }];"
+      },
+      "id": "3ca5d6ed-3ada-4b86-b0b0-8de40de63945",
+      "name": "Format Answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2944,
+        1168
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.drive_file_id }}"
+        },
+        "options": {
+          "binaryPropertyName": "data"
+        }
+      },
+      "id": "0c9abc75-dd54-4f07-897f-0d1c6ff7cd19",
+      "name": "Download Matched Files",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2272,
+        1264
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "8tFxaGNAgVKefEhj",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const matches = $('Filter Matches').all().map(i => i.json);\nconst question = matches[0].question;\nconst MAX_B64 = 20 * 1024 * 1024;\nfunction mmss(s) { const m = Math.floor(s / 60); const r = s % 60; return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r; }\nconst instruction = 'Answer the question using ONLY the attached files (PDF pages, audio, video). Be concise, under 120 words. Cite each claim with the file name and location: \"p. X\" for PDFs, \"mm:ss\" for audio/video. For audio/video, use the file\\'s time offset from its name (time_start_sec) plus the position in the clip. If the files do not contain the answer, say so. Do not invent facts, numbers, or equipment names. File names end in _tSSS-EEE, where SSS is the number of seconds into the ORIGINAL recording at which that file starts. For audio and video, always report timestamps as ABSOLUTE time in the original recording (SSS plus the position inside the file), formatted mm:ss. Example: something 10 seconds into MBS_Audio_t040-089.mp3 is at 00:50. Timestamps are approximate. If a question compares text with a drawing, give each source\\'s value with units, convert ft to m, say clearly whether they match, state the size of any difference, and call small differences slight. When a figure, plan or diagram contains labelled numbers, match each number to the specific shape, colour or legend entry it sits inside or points to. Report only the numbers that belong to the item the question asks about. Never list numbers from other shapes. If you cannot tell which number belongs to which shape, say so instead of guessing. End with \\'In plain words:\\' and one sentence that explains the key engineering concept to a layperson (for example, what a cantilever or a box girder is), not a restatement of the answer.';\nconst parts = [{ text: instruction + ' Question: ' + question }];\nconst files = [];\nlet total = 0;\nconst items = $input.all();\nfor (let i = 0; i < items.length; i++) {\n  const m = matches[i];\n  if (!m) continue;\n  let b64;\n  try { const buf = await this.helpers.getBinaryDataBuffer(i, 'data'); b64 = buf.toString('base64'); } catch (e) { continue; }\n  if (files.length > 0 && total + b64.length > MAX_B64) continue;\n  total += b64.length;\n  let location;\n  let label;\n  if (m.modality === 'pdf') {\n    location = (m.page_start === m.page_end) ? 'p. ' + m.page_start : 'pp. ' + m.page_start + '-' + m.page_end;\n    label = 'File: ' + m.file_name + ' (PDF, original ' + location + ')';\n  } else {\n    location = mmss(m.time_start_sec) + '-' + mmss(m.time_end_sec);\n    label = 'File: ' + m.file_name + ' (' + m.modality + ', time_start_sec=' + m.time_start_sec + ', covers ' + location + ' of the source recording)';\n  }\n  parts.push({ text: label });\n  parts.push({ inline_data: { mime_type: m.mime_type, data: b64 } });\n  files.push({ file_name: m.file_name, location: location, drive_link: (m.metadata && m.metadata.drive_web_view_link) || null, similarity: m.similarity });\n}\nreturn [{ json: { request_body: { contents: [{ role: 'user', parts: parts }] }, files: files } }];"
+      },
+      "id": "34ef2ab6-8f23-44b0-8f31-4b07597050a0",
+      "name": "Build Gemini Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2496,
+        1264
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({}, $json.request_body, { generationConfig: { mediaResolution: 'MEDIA_RESOLUTION_HIGH' } })) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "c0bff56b-caae-4c15-9e35-7fde2d861a80",
+      "name": "Ask Gemini Flash",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2720,
+        1264
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "Rd3B4nCvykxuqtZG",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Ingest Drive folder\nManual run: lists the files in the MBS_dataset Drive folder, embeds each PDF/audio/video clip with Gemini and saves it to Supabase. Ends with a summary of counts.",
+        "height": 180,
+        "width": 520,
+        "color": 4
+      },
+      "id": "a4158007-d676-417d-a02b-d9bf26455059",
+      "name": "Note: Ingest Drive folder",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Search knowledge base\nCalled by the chat agent as a tool: embeds the question, finds the closest matches in Supabase, then asks Gemini to answer from the original files with citations.",
+        "height": 180,
+        "width": 520,
+        "color": 5
+      },
+      "id": "0495f47b-7fd7-42d9-a3f6-249e214dbece",
+      "name": "Note: Search knowledge base",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1136,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Chat agent\nChat entry point: the agent answers Marina Bay Sands questions by calling the search tool and relaying its citations. Greetings get a brief reply.",
+        "height": 152,
+        "width": 340,
+        "color": 6
+      },
+      "id": "7cd974b7-b98a-4a3e-9d06-55e283288993",
+      "name": "Note: Chat agent",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        800
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Start Ingestion": {
+      "main": [
+        [
+          {
+            "node": "List Drive Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Drive Files": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse File Name": {
+      "main": [
+        [
+          {
+            "node": "Name Matches Pattern?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Name Matches Pattern?": {
+      "main": [
+        [
+          {
+            "node": "Download File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download File": {
+      "main": [
+        [
+          {
+            "node": "Convert To Base64",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert To Base64": {
+      "main": [
+        [
+          {
+            "node": "Download OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download OK?": {
+      "main": [
+        [
+          {
+            "node": "Embed File (Gemini)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embed File (Gemini)": {
+      "main": [
+        [
+          {
+            "node": "L2 Normalize Vector",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "L2 Normalize Vector": {
+      "main": [
+        [
+          {
+            "node": "Embedding OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embedding OK?": {
+      "main": [
+        [
+          {
+            "node": "Upsert To Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert To Supabase": {
+      "main": [
+        [
+          {
+            "node": "Record Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Result": {
+      "main": [
+        [
+          {
+            "node": "Throttle 1.5s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Throttle 1.5s": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Files": {
+      "main": [
+        [
+          {
+            "node": "Ingestion Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Parse File Name",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Trigger": {
+      "main": [
+        [
+          {
+            "node": "MBS Knowledge Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "MBS Knowledge Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "MBS Knowledge Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "search_mbs_knowledge": {
+      "ai_tool": [
+        [
+          {
+            "node": "MBS Knowledge Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool Input": {
+      "main": [
+        [
+          {
+            "node": "Embed Question (Gemini)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embed Question (Gemini)": {
+      "main": [
+        [
+          {
+            "node": "L2 Normalize Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "L2 Normalize Query": {
+      "main": [
+        [
+          {
+            "node": "Match Documents (Supabase RPC)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match Documents (Supabase RPC)": {
+      "main": [
+        [
+          {
+            "node": "Filter Matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Matches": {
+      "main": [
+        [
+          {
+            "node": "No Relevant Sources?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No Relevant Sources?": {
+      "main": [
+        [
+          {
+            "node": "No Sources Answer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Download Matched Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No Sources Answer": {
+      "main": [
+        [
+          {
+            "node": "Format Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Matched Files": {
+      "main": [
+        [
+          {
+            "node": "Build Gemini Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Gemini Request": {
+      "main": [
+        [
+          {
+            "node": "Ask Gemini Flash",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Gemini Flash": {
+      "main": [
+        [
+          {
+            "node": "Format Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "8cb41fe2-413d-4a5a-abbe-a72229c20603",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "055083eaa7e05381a50d64a1a83d83f726bcd4ebb65e30486c8b9609f7074406"
+  },
+  "nodeGroups": [
+    {
+      "id": "d2debdae-e6b9-46aa-a869-6ad7caae6734",
+      "name": "Ingest Drive folder",
+      "nodeIds": [
+        "6e3fa074-fa03-4d08-90a3-85bf4b4edbf1",
+        "32737064-68f0-495b-b201-4f19e64a186f",
+        "8bc3a494-5770-46ff-a01a-3e615c67f9b7",
+        "89577c29-62e5-4155-b84e-2ba2fd7dad8e",
+        "b83ebc79-be3c-464b-84b1-231c5206be73",
+        "53ef8df0-116e-4bde-86bb-381690cef0a4",
+        "4fd6dd58-dd32-4160-83f5-0ae07cf1d3f4",
+        "d32dee5a-2321-497c-81cd-e132e7616d1c",
+        "1a96df1f-523f-4adc-b8e4-f8037d599e19",
+        "0e71da21-38ec-4fc2-9f9c-37b42761e3c0",
+        "1fbd2a3c-e4ed-4fc3-8543-a2897d250b3e",
+        "21382b0a-404e-470f-ac33-5fe101e83621",
+        "0838fea0-915b-4c1d-bb7c-382b26bc81c3",
+        "57ddaae5-3af2-4790-a8a1-3dc2f3b1968a"
+      ],
+      "description": "Lists every Drive file, processes them one at a time (parse, download, embed, upsert, log, wait) and reports counts per modality, skipped and fai"
+    },
+    {
+      "id": "4f89963b-42dd-4d56-96e0-cb1b5188fcb4",
+      "name": "Search knowledge base",
+      "nodeIds": [
+        "16291f1b-84fd-4ead-953a-30ccba91f31a",
+        "6757ba49-5faa-4453-aaf5-a72f95163267",
+        "568932c4-6ac0-428e-bb6c-78de86681078",
+        "400fe269-f02e-46ee-b690-2815c09b415e",
+        "7783d35c-1157-4d49-9726-f8947440adf7",
+        "4c54f326-a35a-4c9b-901c-784923854362",
+        "0c9abc75-dd54-4f07-897f-0d1c6ff7cd19",
+        "34ef2ab6-8f23-44b0-8f31-4b07597050a0",
+        "c0bff56b-caae-4c15-9e35-7fde2d861a80",
+        "3ca5d6ed-3ada-4b86-b0b0-8de40de63945"
+      ],
+      "description": "Tool flow: embeds the question, finds top matches above 0.5, downloads the originals and gets a cited Gemini Flash answer."
+    },
+    {
+      "id": "4fb533b7-59ee-4b8f-8d5d-fbd9aceb734a",
+      "name": "Chat agent",
+      "nodeIds": [
+        "3eb619f5-b66b-4ddc-b7e8-bc1fa4f88cd9",
+        "aa08ff65-54e5-48b9-9ec4-8225b14706fc",
+        "d772c5f9-a5b0-40ac-b3d2-553325c41477",
+        "2462876f-6823-4927-8ca4-ec04727fdedf"
+      ],
+      "description": "Chat agent with windowed memory that always calls the knowledge tool and relays its citations without adding facts."
+    }
+  ],
+  "id": "hkDlVKXoKLgpXWZk",
+  "tags": []
+}
